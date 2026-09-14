@@ -17,7 +17,7 @@ import {
   drawSelectionFrame,
   type CanvasPoint,
 } from "./canvas-drawing";
-import { renderEditorMarkup } from "./render-markup";
+import { renderEditorDetails, renderEditorMarkup } from "./render-markup";
 import { editorStyles } from "./styles";
 import type { MapSpriteEditorLayout, MapSpriteEditorOptions, MapSpriteEditorState } from "./types";
 
@@ -46,6 +46,9 @@ export class MapSpriteEditor {
   private dragPreviewTargetId: string | undefined;
   private dragPointer: CanvasPoint | undefined;
   private previewImageCache = new Map<string, Promise<HTMLImageElement>>();
+  private destroyed = false;
+  private importVersion = 0;
+  private drawVersion = 0;
   private onChange?: MapSpriteEditorOptions["onChange"];
   private onError?: MapSpriteEditorOptions["onError"];
 
@@ -73,6 +76,13 @@ export class MapSpriteEditor {
   }
 
   destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.importVersion += 1;
+    this.drawVersion += 1;
+    this.previewImageCache.clear();
+    this.customPositions.clear();
+    this.clearDragState();
     this.container.innerHTML = "";
   }
 
@@ -84,7 +94,12 @@ export class MapSpriteEditor {
   }
 
   setIcons(icons: SvgIconInput[]) {
+    if (this.destroyed) return;
+    this.importVersion += 1;
     this.icons = [...icons];
+    this.error = undefined;
+    this.hoveredIcon = undefined;
+    this.clearDragState();
     this.selectedIconId = this.icons.at(-1)?.id;
     if (this.isCustomLayout()) {
       this.reflowCustomPositions(this.icons);
@@ -93,6 +108,7 @@ export class MapSpriteEditor {
   }
 
   setThemeColor(color: string) {
+    if (this.destroyed) return;
     this.themeColor = normalizeThemeColor(color);
     this.render();
   }
@@ -203,6 +219,11 @@ export class MapSpriteEditor {
   }
 
   private render() {
+    if (this.destroyed) return;
+    const activeSvgTexts = new Set(this.icons.map((icon) => icon.svgText));
+    for (const svgText of this.previewImageCache.keys()) {
+      if (!activeSvgTexts.has(svgText)) this.previewImageCache.delete(svgText);
+    }
     const spriteState = this.resolveSpriteState();
     const sprite = spriteState.sprite;
     const selectedIcon = sprite?.icons.find((icon) => icon.id === this.selectedIconId);
@@ -253,9 +274,7 @@ export class MapSpriteEditor {
     });
 
     this.container.querySelector(".mse-clear")?.addEventListener("click", () => {
-      this.icons = [];
-      this.selectedIconId = undefined;
-      this.render();
+      this.setIcons([]);
     });
 
     this.container.querySelector(".mse-export")?.addEventListener("click", () => {
@@ -402,6 +421,7 @@ export class MapSpriteEditor {
       if (!icon) {
         if (this.selectedIconId) {
           this.selectedIconId = undefined;
+          this.updateSelection(sprite);
           void this.drawCanvas(sprite, undefined);
         }
         return;
@@ -418,6 +438,7 @@ export class MapSpriteEditor {
         };
       }
       if (shouldRedrawSelection) {
+        this.updateSelection(sprite);
         void this.drawCanvas(sprite, icon.id);
       }
     });
@@ -491,6 +512,20 @@ export class MapSpriteEditor {
     });
   }
 
+  private updateSelection(sprite: SpriteResult) {
+    for (const row of this.container.querySelectorAll<HTMLElement>(".mse-row")) {
+      row.classList.toggle("is-selected", row.dataset.iconId === this.selectedIconId);
+    }
+    const details = this.container.querySelector(".mse-details");
+    if (details) {
+      details.innerHTML = renderEditorDetails(
+        sprite.icons.find((icon) => icon.id === this.selectedIconId),
+        this.hoveredIcon,
+      );
+      this.bindDetailEvents();
+    }
+  }
+
   private bindDetailEvents() {
     if (!this.selectedIconId) {
       return;
@@ -505,6 +540,8 @@ export class MapSpriteEditor {
   }
 
   private async addFiles(fileList: FileList | File[]) {
+    if (this.destroyed) return;
+    const version = this.importVersion;
     const svgFiles = [...fileList].filter(
       (file) => file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg"),
     );
@@ -517,6 +554,7 @@ export class MapSpriteEditor {
       const nextIcons = await Promise.all(
         svgFiles.map(async (file) => parseSvgText(await file.text(), file.name)),
       );
+      if (this.destroyed || version !== this.importVersion) return;
       const byName = new Map(this.icons.map((icon) => [icon.name, icon]));
       for (const icon of nextIcons) {
         byName.set(icon.name, icon);
@@ -529,6 +567,7 @@ export class MapSpriteEditor {
       }
       this.render();
     } catch (caught) {
+      if (this.destroyed || version !== this.importVersion) return;
       this.setError(caught instanceof Error ? caught.message : "Unable to import SVG files.");
     }
   }
@@ -541,6 +580,7 @@ export class MapSpriteEditor {
 
     try {
       const zipBlob = await exportSpriteZip(sprite);
+      if (this.destroyed) return;
       const url = URL.createObjectURL(zipBlob);
       const link = document.createElement("a");
       link.href = url;
@@ -693,6 +733,7 @@ export class MapSpriteEditor {
   }
 
   private setError(message: string) {
+    if (this.destroyed) return;
     this.error = message;
     this.onError?.(new Error(message));
     this.render();
@@ -729,6 +770,31 @@ export class MapSpriteEditor {
     selectedIconId = this.selectedIconId,
     previewTargetId?: string,
   ) {
+    if (this.destroyed) return;
+    const version = ++this.drawVersion;
+    try {
+      await this.drawCanvasFrame(sprite, selectedIconId, previewTargetId, version);
+    } catch (caught) {
+      if (this.destroyed || version !== this.drawVersion) return;
+      const error = caught instanceof Error ? caught : new Error("Unable to draw SVG preview.");
+      this.error = error.message;
+      let message = this.container.querySelector(".mse-message");
+      if (!message) {
+        message = document.createElement("div");
+        message.className = "mse-message";
+        this.container.querySelector(".mse-toolbar")?.after(message);
+      }
+      message.textContent = error.message;
+      this.onError?.(error);
+    }
+  }
+
+  private async drawCanvasFrame(
+    sprite: SpriteResult | undefined,
+    selectedIconId: string | undefined,
+    previewTargetId: string | undefined,
+    version: number,
+  ) {
     const canvas = this.container.querySelector<HTMLCanvasElement>(".mse-canvas");
     if (!canvas) {
       return;
@@ -761,6 +827,11 @@ export class MapSpriteEditor {
       return;
     }
 
+    const images = await Promise.all(
+      (sprite?.icons ?? []).map((icon) => this.loadPreviewImage(icon.svgText)),
+    );
+    if (this.destroyed || version !== this.drawVersion) return;
+
     context.setTransform(scale, 0, 0, scale, 0, 0);
     context.clearRect(0, 0, logicalWidth, logicalHeight);
 
@@ -771,8 +842,8 @@ export class MapSpriteEditor {
       return;
     }
 
-    for (const icon of sprite.icons) {
-      const image = await this.loadPreviewImage(icon.svgText);
+    for (const [index, icon] of sprite.icons.entries()) {
+      const image = images[index];
       const isDraggedIcon = icon.id === this.draggedIconId && this.dragPointer;
       drawCanvasIcon(context, image, icon, isDraggedIcon ? 0.35 : 1);
     }
@@ -793,7 +864,7 @@ export class MapSpriteEditor {
       ? sprite.icons.find((icon) => icon.id === this.draggedIconId)
       : undefined;
     if (draggedIcon && this.dragPointer) {
-      const image = await this.loadPreviewImage(draggedIcon.svgText);
+      const image = images[sprite.icons.indexOf(draggedIcon)];
       drawDragGhost(context, image, draggedIcon, this.dragPointer, this.zoom, this.themeColor);
     }
   }

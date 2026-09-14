@@ -2,6 +2,36 @@ import { describe, expect, it } from "vitest";
 import { parseSvgText } from "./parse-svg";
 
 describe("parseSvgText", () => {
+  it("reads complete attribute names, ignoring data and stroke attributes", () => {
+    expect(
+      parseSvgText(
+        '<svg data-width="99" stroke-width="7" width="20" data-height="88" height="10"/>',
+        "a.svg",
+      ),
+    ).toMatchObject({ width: 20, height: 10 });
+  });
+
+  it.each([
+    ["1in", 96],
+    ["2.54cm", 96],
+    ["25.4mm", 96],
+    ["19.05mm", 72],
+    ["19.06mm", 73],
+    ["72pt", 96],
+    ["6pc", 96],
+    ["101.6Q", 96],
+    ["20px", 20],
+  ])("converts %s to %i pixels", (length, pixels) => {
+    expect(parseSvgText(`<svg width="${length}" height="${length}"/>`, "unit.svg")).toMatchObject({
+      width: pixels,
+      height: pixels,
+    });
+  });
+
+  it.each(["12garbage", "2em"])("rejects unsupported length %s", (length) => {
+    expect(() => parseSvgText(`<svg width="${length}" height="10"/>`, "unit.svg")).toThrow();
+  });
+
   it("parses width and height attributes first", () => {
     const icon = parseSvgText('<svg width="32" height="24" viewBox="0 0 16 16"></svg>', "a.svg");
 

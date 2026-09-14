@@ -31,7 +31,7 @@ npm install map-sprite
 ```ts
 import { createSprite, exportSpriteZip, parseSvgText } from "map-sprite";
 
-const svgText = '<svg width="32" height="32" viewBox="0 0 32 32"></svg>';
+const svgText = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"></svg>';
 const icon = parseSvgText(svgText, "Gas Valve.svg");
 const sprite = createSprite([icon]);
 
@@ -190,7 +190,7 @@ createSprite(icons: SvgIconInput[], options?: SpriteOptions): SpriteResult
 renderSpritePng(sprite: SpriteResult, options?: RenderSpriteOptions): Promise<Blob>
 exportSpriteZip(sprite: SpriteResult, options?: ExportSpriteZipOptions): Promise<Blob>
 createSpriteJson(icons: PackedIcon[], pixelRatio?: 1 | 2): SpriteJson
-createRetinaSpriteJson(icons: PackedIcon[]): SpriteJson
+createRetinaSpriteJson(sprite: SpriteResult): SpriteJson
 resolveSpriteOptions(options?: SpriteOptions): Required<SpriteOptions>
 ```
 
@@ -212,6 +212,10 @@ Default packing options:
 ```
 
 Packer-level rotation is always disabled because automatic rectangle rotation would desynchronize the rendered icon from downstream map usage. Per-icon `rotation` is supported in 90-degree steps and is reflected in the rendered PNG and generated JSON bounds.
+
+`maxWidth` and `maxHeight` must be positive safe integers. `padding` and `border` must be non-negative safe integers. Explicitly `undefined` options use their defaults.
+
+SVG dimensions support unitless pixel values and `px`, `in`, `cm`, `mm`, `Q`, `pt`, and `pc` absolute units (96 pixels per inch). Percentage or unsupported dimensions require a usable fallback such as `viewBox`. SVG text rendered as an image must include the SVG namespace (`xmlns="http://www.w3.org/2000/svg"`).
 
 Packing logic options:
 

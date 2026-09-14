@@ -50,9 +50,13 @@ export function parseSvgText(svgText: string, fileName: string): SvgIconInput {
 }
 
 function readAttribute(svgTag: string, attributeName: string): string | undefined {
-  const pattern = new RegExp(`${attributeName}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i");
-  const match = svgTag.match(pattern);
-  return match?.[2] ?? match?.[3];
+  const attributes = svgTag.matchAll(/\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g);
+  for (const match of attributes) {
+    if (match[1].toLowerCase() === attributeName.toLowerCase()) {
+      return match[2] ?? match[3];
+    }
+  }
+  return undefined;
 }
 
 function parseLength(value: string | undefined): number | undefined {
@@ -60,8 +64,27 @@ function parseLength(value: string | undefined): number | undefined {
     return undefined;
   }
 
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  const match = value
+    .trim()
+    .match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|in|cm|mm|q|pt|pc)?$/i);
+  if (!match) {
+    return undefined;
+  }
+  const length = Number(match[1]);
+  const unit = match[2]?.toLowerCase() ?? "px";
+  const unitsPerInch: Record<string, number> = {
+    in: 1,
+    cm: 2.54,
+    mm: 25.4,
+    q: 101.6,
+    pt: 72,
+    pc: 6,
+  };
+  const pixels = unit === "px" ? length : (length / unitsPerInch[unit]) * 96;
+  if (!Number.isFinite(pixels)) return undefined;
+  // Avoid adding a pixel when unit conversion lands just above an integer.
+  const integer = Math.round(pixels);
+  return Math.abs(pixels - integer) <= 2 * Number.EPSILON * Math.abs(pixels) ? integer : pixels;
 }
 
 function parseStyleDimensions(style: string | undefined): {

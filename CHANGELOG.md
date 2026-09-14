@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.3 - 2026-09-14
+
+### Added
+
+- Added a GitHub Pages demo with base-aware, service-worker-hosted sprite assets for MapLibre.
+- Added automated npm publishing from version tags.
+
+### Fixed
+
+- Corrected SVG attribute matching and absolute-unit dimension conversion.
+- Validated sprite bounds and spacing as safe integers while preserving defaults for undefined options.
+- Prevented stale editor imports and preview draws after state changes or destruction, and reported preview errors.
+- Synchronized canvas selection with editor details and released unused preview cache entries.
+- Cleaned up MapLibre sprite assets when initialization fails or the component unmounts.
+- Corrected MapLibre CDN assets and documented SVG namespaces and the retina JSON API.
+
 ## 0.1.2 - 2026-06-30
 
 ### Added

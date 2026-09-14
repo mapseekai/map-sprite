@@ -97,11 +97,19 @@ export function resolveSpriteOptions(options: SpriteOptions = {}): Required<Spri
     throw new Error("Sprite icon rotation is not supported. Set allowRotation to false.");
   }
 
-  return {
+  const resolved: Required<SpriteOptions> = {
     ...defaultSpriteOptions,
-    ...options,
+    ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
     allowRotation: false,
   };
+
+  for (const key of ["maxWidth", "maxHeight", "padding", "border"] as const) {
+    const minimum = key === "maxWidth" || key === "maxHeight" ? 1 : 0;
+    if (!Number.isSafeInteger(resolved[key]) || resolved[key] < minimum) {
+      throw new Error(`${key} must be a safe integer greater than or equal to ${minimum}.`);
+    }
+  }
+  return resolved;
 }
 
 function packInOrder(

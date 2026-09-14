@@ -4,6 +4,24 @@ import { createRetinaSpriteJson } from "./sprite-json";
 import type { SvgIconInput } from "./types";
 
 describe("createSprite", () => {
+  it.each([
+    { padding: NaN },
+    { padding: -5 },
+    { border: Infinity },
+    { border: -1 },
+    { maxWidth: 0 },
+    { maxHeight: NaN },
+    { maxWidth: 1.5 },
+  ])("rejects invalid packing options before packing: %j", (options) => {
+    expect(() => resolveSpriteOptions(options)).toThrow();
+  });
+
+  it("uses defaults for explicitly undefined options", () => {
+    const sprite = createSprite([icon("a", 20, 10)], { maxWidth: undefined, padding: undefined });
+    expect(sprite.width).toBe(22);
+    expect(sprite.height).toBe(12);
+  });
+
   it("packs icons and creates standard sprite JSON", () => {
     const sprite = createSprite([icon("valve", 32, 32), icon("alarm", 24, 24)]);
 

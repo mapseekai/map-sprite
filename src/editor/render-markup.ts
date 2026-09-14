@@ -95,23 +95,19 @@ export function renderEditorMarkup(state: RenderEditorMarkupState) {
               <span>${state.sprite ? `${state.sprite.width} x ${state.sprite.height}` : "0 x 0"}</span>
             </div>
             <section class="mse-details">
-              <h3>Selected</h3>
-              ${
-                state.selectedIcon
-                  ? renderSelectedDetails(state.selectedIcon)
-                  : "<p>No icon selected.</p>"
-              }
-              ${
-                state.hoveredIcon
-                  ? `<p class="mse-hover-note">Hovering ${escapeHtml(state.hoveredIcon.name)}</p>`
-                  : ""
-              }
+              ${renderEditorDetails(state.selectedIcon, state.hoveredIcon)}
             </section>
             <pre>${escapeHtml(json)}</pre>
           </aside>
         </section>
       </main>
     `;
+}
+
+export function renderEditorDetails(selectedIcon?: PackedIcon, hoveredIcon?: PackedIcon) {
+  return `<h3>Selected</h3>
+    ${selectedIcon ? renderSelectedDetails(selectedIcon) : "<p>No icon selected.</p>"}
+    ${hoveredIcon ? `<p class="mse-hover-note">Hovering ${escapeHtml(hoveredIcon.name)}</p>` : ""}`;
 }
 
 export function escapeHtml(value: string) {

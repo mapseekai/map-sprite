@@ -54,8 +54,17 @@ export function MapLibreSpriteTest({ sprite }: { sprite: SpriteResult | undefine
 
   useEffect(() => {
     let cancelled = false;
+    let failed = false;
     let map: MapLibreMap | undefined;
     let assetId: string | undefined;
+
+    function releaseAssets() {
+      if (!assetId) return;
+      const id = assetId;
+      assetId = undefined;
+      // Cleanup is best-effort if the asset host has become unavailable.
+      void deleteSpriteAssets(id).catch(() => undefined);
+    }
 
     if (!sprite || sprite.icons.length === 0) {
       setState({
@@ -81,9 +90,12 @@ export function MapLibreSpriteTest({ sprite }: { sprite: SpriteResult | undefine
 
         const [maplibregl, spriteBundle] = await Promise.all([
           loadMapLibreGl(),
-          createSpriteBundle(currentSprite),
+          createSpriteBundle(currentSprite).then((bundle) => {
+            assetId = bundle.assetId;
+            if (cancelled || failed) releaseAssets();
+            return bundle;
+          }),
         ]);
-        assetId = spriteBundle.assetId;
 
         if (cancelled || !mapRef.current) {
           return;
@@ -165,6 +177,8 @@ export function MapLibreSpriteTest({ sprite }: { sprite: SpriteResult | undefine
           }));
         });
       } catch (caught) {
+        failed = true;
+        releaseAssets();
         if (!cancelled) {
           setState({
             status: "error",
@@ -180,9 +194,7 @@ export function MapLibreSpriteTest({ sprite }: { sprite: SpriteResult | undefine
     return () => {
       cancelled = true;
       map?.remove();
-      if (assetId) {
-        void deleteSpriteAssets(assetId);
-      }
+      releaseAssets();
     };
   }, [sprite]);
 
